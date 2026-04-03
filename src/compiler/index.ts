@@ -3,6 +3,8 @@ import type { ValidationResult, ValidateCallOptions, CompileOptions } from '../c
 import type { KeywordValidator } from './type.js';
 import { CompilationContext, ValidationContext, createValidationContext } from './context.js';
 import { compileType, compileEnum, compileConst } from './type.js';
+import { compileMinimum, compileMaximum, compileExclusiveMinimum, compileExclusiveMaximum, compileMultipleOf } from './number.js';
+import { compileMinLength, compileMaxLength, compilePattern } from './string.js';
 
 export type CompiledValidator = (
   data: unknown,
@@ -68,6 +70,32 @@ export function compileNode(node: SchemaNode, compilationCtx: CompilationContext
     const constValidator = compileConst(node.const, node.schemaPath);
     validators.push((data, path, ctx) => constValidator(data, path, ctx));
   }
+
+  // Number keywords
+  const minimum = node.keywords.get('minimum');
+  if (typeof minimum === 'number') validators.push(compileMinimum(minimum, node.schemaPath));
+
+  const maximum = node.keywords.get('maximum');
+  if (typeof maximum === 'number') validators.push(compileMaximum(maximum, node.schemaPath));
+
+  const exclusiveMinimum = node.keywords.get('exclusiveMinimum');
+  if (typeof exclusiveMinimum === 'number') validators.push(compileExclusiveMinimum(exclusiveMinimum, node.schemaPath));
+
+  const exclusiveMaximum = node.keywords.get('exclusiveMaximum');
+  if (typeof exclusiveMaximum === 'number') validators.push(compileExclusiveMaximum(exclusiveMaximum, node.schemaPath));
+
+  const multipleOf = node.keywords.get('multipleOf');
+  if (typeof multipleOf === 'number') validators.push(compileMultipleOf(multipleOf, node.schemaPath));
+
+  // String keywords
+  const minLength = node.keywords.get('minLength');
+  if (typeof minLength === 'number') validators.push(compileMinLength(minLength, node.schemaPath));
+
+  const maxLength = node.keywords.get('maxLength');
+  if (typeof maxLength === 'number') validators.push(compileMaxLength(maxLength, node.schemaPath));
+
+  const pattern = node.keywords.get('pattern');
+  if (typeof pattern === 'string') validators.push(compilePattern(pattern, node.schemaPath));
 
   // TODO: More keywords will be added in subsequent tasks
 
