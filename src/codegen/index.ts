@@ -6,11 +6,11 @@ import { compileNode as closureCompileNode } from '../compiler/index.js';
 import { CodeEmitter } from './emitter.js';
 import { emitType, emitEnum, emitConst } from './gen-type.js';
 import { emitFallback } from './gen-fallback.js';
+import { emitMinimum, emitMaximum, emitExclusiveMinimum, emitExclusiveMaximum, emitMultipleOf } from './gen-number.js';
+import { emitMinLength, emitMaxLength, emitPattern } from './gen-string.js';
 
 // Closure compiler keyword functions (for fallback)
 import { compileEnum as closureCompileEnum, compileConst as closureCompileConst } from '../compiler/type.js';
-import { compileMinimum, compileMaximum, compileExclusiveMinimum, compileExclusiveMaximum, compileMultipleOf } from '../compiler/number.js';
-import { compileMinLength, compileMaxLength, compilePattern } from '../compiler/string.js';
 import { compileItems, compilePrefixItems, compileMinItems, compileMaxItems, compileUniqueItems, compileContains } from '../compiler/array.js';
 import {
   compileProperties, compileRequired, compileAdditionalProperties,
@@ -95,46 +95,46 @@ export function emitNode(
     }
   }
 
-  // 4. Number keywords (FALLBACK)
+  // 4. Number keywords (INLINE)
   const minimum = node.keywords.get('minimum');
   if (typeof minimum === 'number') {
-    emitFallback(em, compileMinimum(minimum, node.schemaPath), dataVar, pathExpr, 'minimum');
+    emitMinimum(em, minimum, dataVar, pathExpr, node.schemaPath);
   }
 
   const maximum = node.keywords.get('maximum');
   if (typeof maximum === 'number') {
-    emitFallback(em, compileMaximum(maximum, node.schemaPath), dataVar, pathExpr, 'maximum');
+    emitMaximum(em, maximum, dataVar, pathExpr, node.schemaPath);
   }
 
   const exclusiveMinimum = node.keywords.get('exclusiveMinimum');
   if (typeof exclusiveMinimum === 'number') {
-    emitFallback(em, compileExclusiveMinimum(exclusiveMinimum, node.schemaPath), dataVar, pathExpr, 'exclusiveMinimum');
+    emitExclusiveMinimum(em, exclusiveMinimum, dataVar, pathExpr, node.schemaPath);
   }
 
   const exclusiveMaximum = node.keywords.get('exclusiveMaximum');
   if (typeof exclusiveMaximum === 'number') {
-    emitFallback(em, compileExclusiveMaximum(exclusiveMaximum, node.schemaPath), dataVar, pathExpr, 'exclusiveMaximum');
+    emitExclusiveMaximum(em, exclusiveMaximum, dataVar, pathExpr, node.schemaPath);
   }
 
   const multipleOf = node.keywords.get('multipleOf');
   if (typeof multipleOf === 'number') {
-    emitFallback(em, compileMultipleOf(multipleOf, node.schemaPath), dataVar, pathExpr, 'multipleOf');
+    emitMultipleOf(em, multipleOf, dataVar, pathExpr, node.schemaPath);
   }
 
-  // 5. String keywords (FALLBACK)
+  // 5. String keywords (INLINE)
   const minLength = node.keywords.get('minLength');
   if (typeof minLength === 'number') {
-    emitFallback(em, compileMinLength(minLength, node.schemaPath), dataVar, pathExpr, 'minLength');
+    emitMinLength(em, minLength, dataVar, pathExpr, node.schemaPath);
   }
 
   const maxLength = node.keywords.get('maxLength');
   if (typeof maxLength === 'number') {
-    emitFallback(em, compileMaxLength(maxLength, node.schemaPath), dataVar, pathExpr, 'maxLength');
+    emitMaxLength(em, maxLength, dataVar, pathExpr, node.schemaPath);
   }
 
   const pattern = node.keywords.get('pattern');
   if (typeof pattern === 'string') {
-    emitFallback(em, compilePattern(pattern, node.schemaPath), dataVar, pathExpr, 'pattern');
+    emitPattern(em, pattern, dataVar, pathExpr, node.schemaPath);
   }
 
   // 6. Array keywords (FALLBACK)
