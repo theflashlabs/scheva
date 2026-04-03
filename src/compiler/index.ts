@@ -11,6 +11,7 @@ import {
   compilePatternProperties, compilePropertyNames, compileMinProperties,
   compileMaxProperties, compileDependentRequired, compileDependentSchemas,
 } from './object.js';
+import { compileAllOf, compileAnyOf, compileOneOf, compileNot, compileIfThenElse } from './combinators.js';
 
 export type CompiledValidator = (
   data: unknown,
@@ -153,7 +154,14 @@ export function compileNode(node: SchemaNode, compilationCtx: CompilationContext
     validators.push(compileDependentSchemas(node.dependentSchemas, node.schemaPath, compilationCtx));
   }
 
-  // TODO: More keywords will be added in subsequent tasks
+  // Combinators
+  if (node.allOf) validators.push(compileAllOf(node.allOf, node.schemaPath, compilationCtx));
+  if (node.anyOf) validators.push(compileAnyOf(node.anyOf, node.schemaPath, compilationCtx));
+  if (node.oneOf) validators.push(compileOneOf(node.oneOf, node.schemaPath, compilationCtx));
+  if (node.not) validators.push(compileNot(node.not, node.schemaPath, compilationCtx));
+  if (node.if) {
+    validators.push(compileIfThenElse(node.if, node.then, node.else, node.schemaPath, compilationCtx));
+  }
 
   if (validators.length === 0) {
     return () => true; // empty schema accepts everything
