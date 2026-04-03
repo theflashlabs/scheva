@@ -5,6 +5,7 @@ export interface CompilationContext {
   maxDepth: number;
   needsAnnotations: boolean;
   formats?: Record<string, (value: string) => boolean>;
+  dynamicAnchors: Map<string, import('../core/schema-node.js').SchemaNode>;
 }
 
 export interface ValidationContext {

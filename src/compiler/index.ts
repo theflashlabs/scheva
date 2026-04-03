@@ -13,6 +13,8 @@ import {
 } from './object.js';
 import { compileAllOf, compileAnyOf, compileOneOf, compileNot, compileIfThenElse } from './combinators.js';
 import { compileUnevaluatedProperties, compileUnevaluatedItems } from './unevaluated.js';
+import { compileDynamicRef } from './dynamic.js';
+import { compileFormat } from './format.js';
 import { createAnnotations } from '../core/trace.js';
 
 export type CompiledValidator = (
@@ -21,14 +23,39 @@ export type CompiledValidator = (
   ctx: ValidationContext,
 ) => boolean;
 
+function collectDynamicAnchors(node: SchemaNode, anchors: Map<string, SchemaNode>): void {
+  if (node.kind === 'boolean') return;
+  if (node.$dynamicAnchor) {
+    anchors.set(node.$dynamicAnchor, node);
+  }
+  const children: (SchemaNode | undefined)[] = [
+    node.additionalProperties, node.items, node.contains, node.propertyNames,
+    node.not, node.if, node.then, node.else,
+    node.unevaluatedProperties, node.unevaluatedItems,
+  ];
+  for (const child of children) {
+    if (child) collectDynamicAnchors(child, anchors);
+  }
+  for (const arr of [node.allOf, node.anyOf, node.oneOf, node.prefixItems]) {
+    if (arr) for (const child of arr) collectDynamicAnchors(child, anchors);
+  }
+  for (const map of [node.properties, node.patternProperties, node.dependentSchemas, node.$defs]) {
+    if (map) for (const child of map.values()) collectDynamicAnchors(child, anchors);
+  }
+}
+
 export function compile<T = unknown>(
   node: SchemaNode,
   options?: CompileOptions,
 ): (data: unknown, callOptions?: ValidateCallOptions) => ValidationResult<T> {
+  const dynamicAnchors = new Map<string, SchemaNode>();
+  collectDynamicAnchors(node, dynamicAnchors);
+
   const compilationCtx: CompilationContext = {
     maxDepth: options?.maxDepth ?? 128,
     needsAnnotations: node.kind === 'schema' ? (node.needsAnnotations ?? false) : false,
     formats: options?.formats,
+    dynamicAnchors,
   };
 
   const validator = compileNode(node, compilationCtx);
@@ -166,6 +193,22 @@ export function compileNode(node: SchemaNode, compilationCtx: CompilationContext
   if (node.not) validators.push(compileNot(node.not, node.schemaPath, compilationCtx));
   if (node.if) {
     validators.push(compileIfThenElse(node.if, node.then, node.else, node.schemaPath, compilationCtx));
+  }
+
+  // $dynamicRef
+  if (node.$dynamicRef) {
+    const anchorName = node.$dynamicRef.replace(/^#/, '');
+    const anchor = compilationCtx.dynamicAnchors.get(anchorName);
+    if (anchor) {
+      validators.push(compileDynamicRef(anchorName, anchor, node.schemaPath, compilationCtx));
+    }
+  }
+
+  // Format keyword
+  const format = node.keywords.get('format');
+  if (typeof format === 'string') {
+    const formatValidator = compileFormat(format, compilationCtx.formats, node.schemaPath);
+    if (formatValidator) validators.push(formatValidator);
   }
 
   // Unevaluated keywords (must run LAST)
