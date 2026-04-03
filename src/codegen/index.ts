@@ -8,12 +8,14 @@ import { emitType, emitEnum, emitConst } from './gen-type.js';
 import { emitFallback } from './gen-fallback.js';
 import { emitMinimum, emitMaximum, emitExclusiveMinimum, emitExclusiveMaximum, emitMultipleOf } from './gen-number.js';
 import { emitMinLength, emitMaxLength, emitPattern } from './gen-string.js';
+import { emitProperties, emitRequired, emitAdditionalPropertiesFalse } from './gen-object.js';
+import { emitItems, emitMinItems, emitMaxItems } from './gen-array.js';
 
 // Closure compiler keyword functions (for fallback)
 import { compileEnum as closureCompileEnum, compileConst as closureCompileConst } from '../compiler/type.js';
-import { compileItems, compilePrefixItems, compileMinItems, compileMaxItems, compileUniqueItems, compileContains } from '../compiler/array.js';
+import { compilePrefixItems, compileUniqueItems, compileContains } from '../compiler/array.js';
 import {
-  compileProperties, compileRequired, compileAdditionalProperties,
+  compileAdditionalProperties,
   compilePatternProperties, compilePropertyNames, compileMinProperties,
   compileMaxProperties, compileDependentRequired, compileDependentSchemas,
 } from '../compiler/object.js';
@@ -137,21 +139,21 @@ export function emitNode(
     emitPattern(em, pattern, dataVar, pathExpr, node.schemaPath);
   }
 
-  // 6. Array keywords (FALLBACK)
+  // 6. Array keywords (INLINE for items/minItems/maxItems, FALLBACK for rest)
   if (node.prefixItems) {
     emitFallback(em, compilePrefixItems(node.prefixItems, node.items, node.schemaPath, compilationCtx), dataVar, pathExpr, 'prefixItems');
   } else if (node.items) {
-    emitFallback(em, compileItems(node.items, node.schemaPath, compilationCtx), dataVar, pathExpr, 'items');
+    emitItems(em, node.items, dataVar, pathExpr, node.schemaPath, compilationCtx);
   }
 
   const minItems = node.keywords.get('minItems');
   if (typeof minItems === 'number') {
-    emitFallback(em, compileMinItems(minItems, node.schemaPath), dataVar, pathExpr, 'minItems');
+    emitMinItems(em, minItems, dataVar, pathExpr, node.schemaPath);
   }
 
   const maxItems = node.keywords.get('maxItems');
   if (typeof maxItems === 'number') {
-    emitFallback(em, compileMaxItems(maxItems, node.schemaPath), dataVar, pathExpr, 'maxItems');
+    emitMaxItems(em, maxItems, dataVar, pathExpr, node.schemaPath);
   }
 
   if (node.keywords.get('uniqueItems') === true) {
@@ -164,20 +166,26 @@ export function emitNode(
     emitFallback(em, compileContains(node.contains, minContains, maxContains, node.schemaPath, compilationCtx), dataVar, pathExpr, 'contains');
   }
 
-  // 7. Object keywords (FALLBACK)
+  // 7. Object keywords (INLINE for properties/required/additionalProperties:false, FALLBACK for rest)
   if (node.properties) {
-    emitFallback(em, compileProperties(node.properties, node.schemaPath, compilationCtx), dataVar, pathExpr, 'properties');
+    emitProperties(em, node.properties, dataVar, pathExpr, node.schemaPath, compilationCtx);
   }
   if (node.required) {
-    emitFallback(em, compileRequired(node.required, node.schemaPath), dataVar, pathExpr, 'required');
+    emitRequired(em, node.required, dataVar, pathExpr, node.schemaPath);
   }
   if (node.patternProperties) {
     emitFallback(em, compilePatternProperties(node.patternProperties, node.schemaPath, compilationCtx), dataVar, pathExpr, 'patternProperties');
   }
   if (node.additionalProperties !== undefined) {
-    const knownProps = new Set(node.properties?.keys() ?? []);
-    const patternKeys = node.patternProperties ? [...node.patternProperties.keys()] : [];
-    emitFallback(em, compileAdditionalProperties(node.additionalProperties, knownProps, patternKeys, node.schemaPath, compilationCtx), dataVar, pathExpr, 'additionalProperties');
+    if (node.additionalProperties.kind === 'boolean' && !node.additionalProperties.value) {
+      const knownProps = new Set(node.properties?.keys() ?? []);
+      const patternKeys = node.patternProperties ? [...node.patternProperties.keys()] : [];
+      emitAdditionalPropertiesFalse(em, knownProps, patternKeys, dataVar, pathExpr, node.schemaPath);
+    } else {
+      const knownProps = new Set(node.properties?.keys() ?? []);
+      const patternKeys = node.patternProperties ? [...node.patternProperties.keys()] : [];
+      emitFallback(em, compileAdditionalProperties(node.additionalProperties, knownProps, patternKeys, node.schemaPath, compilationCtx), dataVar, pathExpr, 'additionalProperties');
+    }
   }
   if (node.propertyNames) {
     emitFallback(em, compilePropertyNames(node.propertyNames, node.schemaPath, compilationCtx), dataVar, pathExpr, 'propertyNames');
