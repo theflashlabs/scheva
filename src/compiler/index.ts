@@ -5,6 +5,7 @@ import { CompilationContext, ValidationContext, createValidationContext } from '
 import { compileType, compileEnum, compileConst } from './type.js';
 import { compileMinimum, compileMaximum, compileExclusiveMinimum, compileExclusiveMaximum, compileMultipleOf } from './number.js';
 import { compileMinLength, compileMaxLength, compilePattern } from './string.js';
+import { compileItems, compilePrefixItems, compileMinItems, compileMaxItems, compileUniqueItems, compileContains } from './array.js';
 
 export type CompiledValidator = (
   data: unknown,
@@ -96,6 +97,27 @@ export function compileNode(node: SchemaNode, compilationCtx: CompilationContext
 
   const pattern = node.keywords.get('pattern');
   if (typeof pattern === 'string') validators.push(compilePattern(pattern, node.schemaPath));
+
+  // Array keywords
+  if (node.prefixItems) {
+    validators.push(compilePrefixItems(node.prefixItems, node.items, node.schemaPath, compilationCtx));
+  } else if (node.items) {
+    validators.push(compileItems(node.items, node.schemaPath, compilationCtx));
+  }
+
+  const minItems = node.keywords.get('minItems');
+  if (typeof minItems === 'number') validators.push(compileMinItems(minItems, node.schemaPath));
+
+  const maxItems = node.keywords.get('maxItems');
+  if (typeof maxItems === 'number') validators.push(compileMaxItems(maxItems, node.schemaPath));
+
+  if (node.keywords.get('uniqueItems') === true) validators.push(compileUniqueItems(node.schemaPath));
+
+  if (node.contains) {
+    const minContains = node.keywords.get('minContains') as number | undefined;
+    const maxContains = node.keywords.get('maxContains') as number | undefined;
+    validators.push(compileContains(node.contains, minContains, maxContains, node.schemaPath, compilationCtx));
+  }
 
   // TODO: More keywords will be added in subsequent tasks
 
