@@ -1,6 +1,7 @@
 import type { Schema, SchemaObject } from './types.js';
 import type { SchemaNode, ObjectSchemaNode, Dialect, JsonSchemaType } from './schema-node.js';
 import { resolveUri } from './uri.js';
+import { resolveAllRefs } from './ref-resolver.js';
 
 export interface ParseOptions {
   maxDepth?: number;
@@ -15,9 +16,9 @@ export function parse(schema: Schema, options?: ParseOptions): SchemaNode {
   const maxDepth = options?.maxDepth ?? 128;
   const registry = new Map<string, SchemaNode>();
   const node = parseNode(schema, '', '', 'v1', registry, 0, maxDepth);
-  resolveRefs(node, registry);
-  propagateAnnotationFlags(node);
-  return node;
+  const resolved = resolveAllRefs(node, registry);
+  propagateAnnotationFlags(resolved);
+  return resolved;
 }
 
 function detectDialect(schema: SchemaObject): Dialect {
@@ -232,86 +233,11 @@ function parseNode(
   return node;
 }
 
-// resolveRefs walks the tree and replaces $ref placeholder nodes with their targets
-function resolveRefs(node: SchemaNode, registry: Map<string, SchemaNode>): void {
-  if (node.kind === 'boolean') return;
 
-  // Resolve in all child Maps
-  if (node.properties) {
-    for (const [key, child] of node.properties) {
-      const resolved = tryResolveRef(child, registry);
-      if (resolved !== child) node.properties.set(key, resolved);
-      resolveRefs(resolved, registry);
-    }
-  }
-  if (node.patternProperties) {
-    for (const [key, child] of node.patternProperties) {
-      const resolved = tryResolveRef(child, registry);
-      if (resolved !== child) node.patternProperties.set(key, resolved);
-      resolveRefs(resolved, registry);
-    }
-  }
-  if (node.dependentSchemas) {
-    for (const [key, child] of node.dependentSchemas) {
-      const resolved = tryResolveRef(child, registry);
-      if (resolved !== child) node.dependentSchemas.set(key, resolved);
-      resolveRefs(resolved, registry);
-    }
-  }
-  if (node.$defs) {
-    for (const child of node.$defs.values()) {
-      resolveRefs(child, registry);
-    }
-  }
-
-  // Resolve single child nodes
-  const singleFields = [
-    'additionalProperties', 'items', 'contains', 'propertyNames',
-    'not', 'if', 'then', 'else', 'unevaluatedProperties', 'unevaluatedItems',
-  ] as const;
-  for (const field of singleFields) {
-    const child = node[field];
-    if (child) {
-      const resolved = tryResolveRef(child, registry);
-      if (resolved !== child) (node as any)[field] = resolved;
-      resolveRefs(resolved, registry);
-    }
-  }
-
-  // Resolve arrays
-  const arrayFields = ['allOf', 'anyOf', 'oneOf', 'prefixItems'] as const;
-  for (const field of arrayFields) {
-    const arr = node[field];
-    if (arr) {
-      for (let i = 0; i < arr.length; i++) {
-        const resolved = tryResolveRef(arr[i], registry);
-        if (resolved !== arr[i]) arr[i] = resolved;
-        resolveRefs(resolved, registry);
-      }
-    }
-  }
-}
-
-function tryResolveRef(node: SchemaNode, registry: Map<string, SchemaNode>): SchemaNode {
-  if (node.kind !== 'schema') return node;
-  const ref = node.keywords.get('$ref');
-  if (typeof ref !== 'string') return node;
-
-  // Direct lookup
-  const target = registry.get(ref);
-  if (target) return target;
-
-  // Try with # prefix for fragment-only refs that may be stored differently
-  if (ref.startsWith('#')) {
-    const target2 = registry.get(ref);
-    if (target2) return target2;
-  }
-
-  return node; // Leave unresolved for now (Task 5 will handle full ref resolution)
-}
-
-function propagateAnnotationFlags(node: SchemaNode): boolean {
+function propagateAnnotationFlags(node: SchemaNode, visited = new Set<SchemaNode>()): boolean {
   if (node.kind === 'boolean') return false;
+  if (visited.has(node)) return node.needsAnnotations ?? false;
+  visited.add(node);
 
   let needs = false;
   if (node.unevaluatedProperties !== undefined || node.unevaluatedItems !== undefined) {
@@ -324,19 +250,19 @@ function propagateAnnotationFlags(node: SchemaNode): boolean {
     node.unevaluatedProperties, node.unevaluatedItems,
   ];
   for (const child of children) {
-    if (child && propagateAnnotationFlags(child)) needs = true;
+    if (child && propagateAnnotationFlags(child, visited)) needs = true;
   }
   for (const arr of [node.allOf, node.anyOf, node.oneOf, node.prefixItems]) {
     if (arr) {
       for (const child of arr) {
-        if (propagateAnnotationFlags(child)) needs = true;
+        if (propagateAnnotationFlags(child, visited)) needs = true;
       }
     }
   }
   for (const map of [node.properties, node.patternProperties, node.dependentSchemas, node.$defs]) {
     if (map) {
       for (const child of map.values()) {
-        if (propagateAnnotationFlags(child)) needs = true;
+        if (propagateAnnotationFlags(child, visited)) needs = true;
       }
     }
   }
