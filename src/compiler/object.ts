@@ -19,6 +19,7 @@ export function compileProperties(
     let valid = true;
     for (const [key, validator] of compiled) {
       if (key in obj) {
+        ctx.annotations?.evaluatedProperties.add(key);
         if (!validator(obj[key], `${path}/${key}`, ctx)) {
           valid = false;
           if (ctx.bailed) return false;
@@ -61,6 +62,7 @@ export function compileAdditionalProperties(
     for (const key of Object.keys(obj)) {
       if (knownProperties.has(key)) continue;
       if (patternRegexes.some(re => re.test(key))) continue;
+      ctx.annotations?.evaluatedProperties.add(key);
       if (!additionalValidator(obj[key], `${path}/${key}`, ctx)) {
         valid = false;
         if (ctx.bailed) return false;
@@ -86,6 +88,7 @@ export function compilePatternProperties(
     for (const key of Object.keys(obj)) {
       for (const { regex, validator } of compiled) {
         if (regex.test(key)) {
+          ctx.annotations?.evaluatedProperties.add(key);
           if (!validator(obj[key], `${path}/${key}`, ctx)) {
             valid = false;
             if (ctx.bailed) return false;

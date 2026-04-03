@@ -12,6 +12,8 @@ import {
   compileMaxProperties, compileDependentRequired, compileDependentSchemas,
 } from './object.js';
 import { compileAllOf, compileAnyOf, compileOneOf, compileNot, compileIfThenElse } from './combinators.js';
+import { compileUnevaluatedProperties, compileUnevaluatedItems } from './unevaluated.js';
+import { createAnnotations } from '../core/trace.js';
 
 export type CompiledValidator = (
   data: unknown,
@@ -33,6 +35,9 @@ export function compile<T = unknown>(
 
   return (data: unknown, callOptions?: ValidateCallOptions): ValidationResult<T> => {
     const ctx = createValidationContext(callOptions);
+    if (compilationCtx.needsAnnotations) {
+      ctx.annotations = createAnnotations();
+    }
     const valid = validator(data, '', ctx);
     if (valid) {
       return { valid: true, data: data as T };
@@ -161,6 +166,14 @@ export function compileNode(node: SchemaNode, compilationCtx: CompilationContext
   if (node.not) validators.push(compileNot(node.not, node.schemaPath, compilationCtx));
   if (node.if) {
     validators.push(compileIfThenElse(node.if, node.then, node.else, node.schemaPath, compilationCtx));
+  }
+
+  // Unevaluated keywords (must run LAST)
+  if (node.unevaluatedProperties) {
+    validators.push(compileUnevaluatedProperties(node.unevaluatedProperties, node.schemaPath, compilationCtx));
+  }
+  if (node.unevaluatedItems) {
+    validators.push(compileUnevaluatedItems(node.unevaluatedItems, node.schemaPath, compilationCtx));
   }
 
   if (validators.length === 0) {

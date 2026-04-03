@@ -8,6 +8,7 @@ export function compileItems(itemSchema: SchemaNode, schemaPath: string, compila
   const itemValidator = compileNode(itemSchema, compilationCtx);
   return (data, path, ctx) => {
     if (!Array.isArray(data)) return true;
+    if (ctx.annotations) ctx.annotations.evaluatedItems = data.length - 1;
     let valid = true;
     for (let i = 0; i < data.length; i++) {
       if (!itemValidator(data[i], `${path}/${i}`, ctx)) {
@@ -43,6 +44,11 @@ export function compilePrefixItems(
           if (ctx.bailed) return false;
         }
       }
+    }
+    if (ctx.annotations) {
+      const maxPrefixIdx = Math.min(data.length - 1, prefixValidators.length - 1);
+      const maxRestIdx = restValidator ? data.length - 1 : maxPrefixIdx;
+      ctx.annotations.evaluatedItems = Math.max(ctx.annotations.evaluatedItems, maxRestIdx);
     }
     return valid;
   };
