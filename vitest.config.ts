@@ -6,5 +6,8 @@ export default defineConfig({
     typecheck: {
       include: ['tests/**/*.test-d.ts'],
     },
+    benchmark: {
+      include: ['tests/**/*.bench.ts'],
+    },
   },
 });
