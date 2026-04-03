@@ -6,6 +6,11 @@ import { compileType, compileEnum, compileConst } from './type.js';
 import { compileMinimum, compileMaximum, compileExclusiveMinimum, compileExclusiveMaximum, compileMultipleOf } from './number.js';
 import { compileMinLength, compileMaxLength, compilePattern } from './string.js';
 import { compileItems, compilePrefixItems, compileMinItems, compileMaxItems, compileUniqueItems, compileContains } from './array.js';
+import {
+  compileProperties, compileRequired, compileAdditionalProperties,
+  compilePatternProperties, compilePropertyNames, compileMinProperties,
+  compileMaxProperties, compileDependentRequired, compileDependentSchemas,
+} from './object.js';
 
 export type CompiledValidator = (
   data: unknown,
@@ -117,6 +122,35 @@ export function compileNode(node: SchemaNode, compilationCtx: CompilationContext
     const minContains = node.keywords.get('minContains') as number | undefined;
     const maxContains = node.keywords.get('maxContains') as number | undefined;
     validators.push(compileContains(node.contains, minContains, maxContains, node.schemaPath, compilationCtx));
+  }
+
+  // Object keywords
+  if (node.properties) {
+    validators.push(compileProperties(node.properties, node.schemaPath, compilationCtx));
+  }
+  if (node.required) {
+    validators.push(compileRequired(node.required, node.schemaPath));
+  }
+  if (node.patternProperties) {
+    validators.push(compilePatternProperties(node.patternProperties, node.schemaPath, compilationCtx));
+  }
+  if (node.additionalProperties !== undefined) {
+    const knownProps = new Set(node.properties?.keys() ?? []);
+    const patternKeys = node.patternProperties ? [...node.patternProperties.keys()] : [];
+    validators.push(compileAdditionalProperties(node.additionalProperties, knownProps, patternKeys, node.schemaPath, compilationCtx));
+  }
+  if (node.propertyNames) {
+    validators.push(compilePropertyNames(node.propertyNames, node.schemaPath, compilationCtx));
+  }
+  const minProperties = node.keywords.get('minProperties');
+  if (typeof minProperties === 'number') validators.push(compileMinProperties(minProperties, node.schemaPath));
+  const maxProperties = node.keywords.get('maxProperties');
+  if (typeof maxProperties === 'number') validators.push(compileMaxProperties(maxProperties, node.schemaPath));
+  if (node.dependentRequired) {
+    validators.push(compileDependentRequired(node.dependentRequired, node.schemaPath));
+  }
+  if (node.dependentSchemas) {
+    validators.push(compileDependentSchemas(node.dependentSchemas, node.schemaPath, compilationCtx));
   }
 
   // TODO: More keywords will be added in subsequent tasks
