@@ -1,0 +1,88 @@
+import type { SchemaNode, ObjectSchemaNode } from '../core/schema-node.js';
+import type { ValidationResult, ValidateCallOptions, CompileOptions } from '../core/types.js';
+import type { KeywordValidator } from './type.js';
+import { CompilationContext, ValidationContext, createValidationContext } from './context.js';
+import { compileType, compileEnum, compileConst } from './type.js';
+
+export type CompiledValidator = (
+  data: unknown,
+  path: string,
+  ctx: ValidationContext,
+) => boolean;
+
+export function compile<T = unknown>(
+  node: SchemaNode,
+  options?: CompileOptions,
+): (data: unknown, callOptions?: ValidateCallOptions) => ValidationResult<T> {
+  const compilationCtx: CompilationContext = {
+    maxDepth: options?.maxDepth ?? 128,
+    needsAnnotations: node.kind === 'schema' ? (node.needsAnnotations ?? false) : false,
+    formats: options?.formats,
+  };
+
+  const validator = compileNode(node, compilationCtx);
+
+  return (data: unknown, callOptions?: ValidateCallOptions): ValidationResult<T> => {
+    const ctx = createValidationContext(callOptions);
+    const valid = validator(data, '', ctx);
+    if (valid) {
+      return { valid: true, data: data as T };
+    }
+    return { valid: false, data: undefined, errors: ctx.errors };
+  };
+}
+
+export function compileNode(node: SchemaNode, compilationCtx: CompilationContext): CompiledValidator {
+  if (node.kind === 'boolean') {
+    return node.value
+      ? () => true
+      : (data, path, ctx) => {
+          ctx.errors.push({
+            path,
+            schemaPath: node.schemaPath,
+            keyword: 'false',
+            message: 'schema is false — no value is valid',
+            params: {},
+          });
+          if (!ctx.allErrors) ctx.bailed = true;
+          return false;
+        };
+  }
+
+  const validators: CompiledValidator[] = [];
+
+  // Type
+  if (node.type) {
+    const typeValidator = compileType(node.type, node.schemaPath);
+    validators.push((data, path, ctx) => typeValidator(data, path, ctx));
+  }
+
+  // Enum
+  if (node.enum) {
+    const enumValidator = compileEnum(node.enum, node.schemaPath);
+    validators.push((data, path, ctx) => enumValidator(data, path, ctx));
+  }
+
+  // Const
+  if (node.hasConst) {
+    const constValidator = compileConst(node.const, node.schemaPath);
+    validators.push((data, path, ctx) => constValidator(data, path, ctx));
+  }
+
+  // TODO: More keywords will be added in subsequent tasks
+
+  if (validators.length === 0) {
+    return () => true; // empty schema accepts everything
+  }
+
+  return (data, path, ctx) => {
+    let valid = true;
+    for (const v of validators) {
+      if (!v(data, path, ctx)) {
+        valid = false;
+        if (ctx.bailed) return false;
+      }
+    }
+    return valid;
+  };
+}
